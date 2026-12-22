@@ -31,16 +31,18 @@ def scheduled_task():
     total_hours = ret.get(current_season, {}).get('total_hours', 0) if current_season else 0
     gerstner_hours = ret.get('gerstner_sec', 0) / 3600
 
-    # Auto logout check at midnight
-    current_day = time.localtime().tm_mday
-    if current_day != last_day:
-        last_day = current_day
-        for user in ret.get('users', []):
-            if ret.get(user, {}).get('logged_in', False):
-                try:
-                    db.delete_time(ret[user]['username'], ret[user]['pin'])
-                except Exception as e:
-                    print(f"Error auto-logging out user {user}: {e}")
+    # Auto logout check for users logged in from a previous day
+    today = time.strftime("%Y-%m-%d")
+    logged_out_any = False
+    for user in ret.get('users', []):
+        user_info = ret.get(user, {})
+        if user_info.get('logged_in', False) and (user_info.get('last_log') or '')[:10] != today:
+            try:
+                db.delete_time(user_info['username'], user_info['pin'])
+                logged_out_any = True
+            except Exception as e:
+                print(f"Error auto-logging out user {user}: {e}")
+    if logged_out_any:
         try:
             ret = db.get_state()
             current_season = ret.get('current_season', '')
